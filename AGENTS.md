@@ -1,5 +1,6 @@
-<!-- BEGIN:nextjs-agent-rules -->
-# This is NOT the Next.js you know
+# Repository instructions
 
-This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` before writing any code. Heed deprecation notices.
-<!-- END:nextjs-agent-rules -->
+- Use simple code and plain words. Cut filler, repetition, and stock AI phrases.
+- Keep only what is needed today. Reuse existing files and remove duplicates.
+- Keep each Terraform component in one `main.tf` with its JSON inputs. Keep modules and deployment tools out of those folders.
+- Work on `main`. Test and push without asking. Never create feature branches.
