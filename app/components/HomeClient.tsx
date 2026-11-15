@@ -2,10 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { ANIMATION_SEQUENCE_STORAGE_KEY } from "../lib/monitor";
 import type { HomeContent } from "../lib/homeContent";
 
 const WALLPAPER_STORAGE_KEY = "home:selected-wallpapers:v1";
-const ANIMATION_SEQUENCE_STORAGE_KEY = "scene:monitor-animation-sequence:v1";
 
 const wallpapers = [
   "/homewallpapers/ChatGPT Image Mar 29, 2025 at 11_25_33 PM.png",

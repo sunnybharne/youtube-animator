@@ -1,8 +1,4 @@
-type MonitorPanel = {
-  mainText: string;
-  secondaryText: string | null;
-  backgroundURL: string | null;
-};
+import type { MonitorScene } from "../lib/monitor";
 
 function looksLikeImageURL(url: string) {
   return /\.(png|jpe?g|gif|webp|avif|svg)(\?.*)?$/i.test(url) || /picsum\.photos/i.test(url);
@@ -140,7 +136,7 @@ export const MONITOR_ANIMATION_SET_COUNT = animationSets.length;
 
 type MonitorDisplayProps = {
   isExiting?: boolean;
-  monitors: [MonitorPanel, MonitorPanel, MonitorPanel];
+  monitors: MonitorScene;
   animationSetIndex?: number;
   visibleTextCount?: number;
 };

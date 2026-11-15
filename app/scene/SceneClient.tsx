@@ -3,14 +3,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import MonitorDisplay from "../components/MonitorDisplay";
-import type { MonitorScene } from "../lib/monitor";
+import { ANIMATION_SEQUENCE_STORAGE_KEY, type MonitorScene } from "../lib/monitor";
 
 type SceneClientProps = {
   scene: MonitorScene;
   revealMode: "all" | "step";
 };
-
-const ANIMATION_SEQUENCE_STORAGE_KEY = "scene:monitor-animation-sequence:v1";
 
 export default function SceneClient({ scene, revealMode }: SceneClientProps) {
   const router = useRouter();
@@ -95,23 +93,7 @@ export default function SceneClient({ scene, revealMode }: SceneClientProps) {
       isExiting={isExiting}
       animationSetIndex={animationSetIndex}
       visibleTextCount={visibleTextCount}
-      monitors={[
-        {
-          mainText: scene.monitorOneMainText,
-          secondaryText: scene.monitorOneSecondaryText,
-          backgroundURL: scene.monitorOneURL,
-        },
-        {
-          mainText: scene.monitorTwoMainText,
-          secondaryText: scene.monitorTwoSecondaryText,
-          backgroundURL: scene.monitorTwoURL,
-        },
-        {
-          mainText: scene.monitorThreeMainText,
-          secondaryText: scene.monitorThreeSecondaryText,
-          backgroundURL: scene.monitorThreeURL,
-        },
-      ]}
+      monitors={scene}
     />
   );
 }
