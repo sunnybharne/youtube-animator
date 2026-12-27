@@ -3,7 +3,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import MonitorDisplay from "../components/MonitorDisplay";
-import { ANIMATION_SEQUENCE_STORAGE_KEY, type MonitorScene } from "../lib/monitor";
+import {
+  MONITOR_EXIT_TOTAL_MS,
+  readAnimationSequence,
+  shouldIgnoreGlobalKeyEvent,
+  type MonitorScene,
+} from "../lib/monitor";
 
 type SceneClientProps = {
   scene: MonitorScene;
@@ -21,17 +26,23 @@ export default function SceneClient({ scene, revealMode }: SceneClientProps) {
   const [animationSetIndex, setAnimationSetIndex] = useState(0);
 
   useEffect(() => {
-    const rawValue = window.sessionStorage.getItem(ANIMATION_SEQUENCE_STORAGE_KEY);
-    const parsed = rawValue ? Number.parseInt(rawValue, 10) : 0;
+    // Bridges SSR baseline → client-only stored value; fires once on mount.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setAnimationSetIndex(readAnimationSequence());
+  }, []);
 
-    if (Number.isFinite(parsed)) {
-      // Bridges SSR baseline → client-only stored value; fires once on mount.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setAnimationSetIndex(parsed);
-    }
+  useEffect(() => {
+    return () => {
+      if (exitTimeoutRef.current !== null) {
+        clearTimeout(exitTimeoutRef.current);
+        exitTimeoutRef.current = null;
+      }
+      isExitingRef.current = false;
+    };
   }, []);
 
   const navigateHome = useCallback(() => {
+    exitTimeoutRef.current = null;
     router.push("/");
   }, [router]);
 
@@ -42,13 +53,17 @@ export default function SceneClient({ scene, revealMode }: SceneClientProps) {
 
     isExitingRef.current = true;
     setIsExiting(true);
-    exitTimeoutRef.current = setTimeout(navigateHome, 240);
+    exitTimeoutRef.current = setTimeout(navigateHome, MONITOR_EXIT_TOTAL_MS);
   }, [navigateHome]);
 
   useEffect(() => {
     router.prefetch("/");
 
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (shouldIgnoreGlobalKeyEvent(event)) {
+        return;
+      }
+
       const key = event.key.toLowerCase();
       const isAKey = key === "a" || event.code === "KeyA";
 
@@ -81,10 +96,6 @@ export default function SceneClient({ scene, revealMode }: SceneClientProps) {
 
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
-
-      if (exitTimeoutRef.current) {
-        clearTimeout(exitTimeoutRef.current);
-      }
     };
   }, [revealMode, router, startExit]);
 
