@@ -9,5 +9,5 @@ export default async function ScenePage({
   const { reveal } = await searchParams;
   const revealMode = reveal === "step" ? "step" : "all";
 
-  return <SceneClient scene={monitorScene} revealMode={revealMode} />;
+  return <SceneClient key={revealMode} scene={monitorScene} revealMode={revealMode} />;
 }

@@ -1,7 +1,59 @@
-import type { MonitorScene } from "../lib/monitor";
+import {
+  MONITOR_EXIT_STAGGER_MS,
+  normalizeLocalWallpaperPath,
+  toSafeCssUrl,
+  type MonitorScene,
+} from "../lib/monitor";
 
-function looksLikeImageURL(url: string) {
-  return /\.(png|jpe?g|gif|webp|avif|svg)(\?.*)?$/i.test(url) || /picsum\.photos/i.test(url);
+const IMAGE_EXTENSION_PATTERN = /\.(png|jpe?g|gif|webp|avif|svg)$/i;
+
+function looksLikeImageURL(url: URL): boolean {
+  return (
+    IMAGE_EXTENSION_PATTERN.test(url.pathname) ||
+    url.hostname === "picsum.photos" ||
+    url.hostname.endsWith(".picsum.photos")
+  );
+}
+
+type ValidatedBackground =
+  | { kind: "image"; url: string }
+  | { kind: "embed"; url: string }
+  | null;
+
+function validateBackgroundURL(rawURL: string | null): ValidatedBackground {
+  if (typeof rawURL !== "string") {
+    return null;
+  }
+
+  const trimmed = rawURL.trim();
+  if (!trimmed) {
+    return null;
+  }
+
+  if (trimmed.startsWith("/")) {
+    const localPath = normalizeLocalWallpaperPath(trimmed);
+    if (!localPath || !IMAGE_EXTENSION_PATTERN.test(localPath)) {
+      return null;
+    }
+    return { kind: "image", url: localPath };
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
+
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    return null;
+  }
+
+  if (looksLikeImageURL(parsed)) {
+    return { kind: "image", url: parsed.href };
+  }
+
+  return { kind: "embed", url: parsed.href };
 }
 
 type AnimationSet = {
@@ -161,9 +213,8 @@ export default function MonitorDisplay({
         <div className="grid h-full w-full grid-cols-1 gap-3 md:grid-cols-3 md:gap-4">
           {monitors.map((monitor, i) => {
             const isTextVisible = i < visibleTextCount;
-            const hasURL =
-              typeof monitor.backgroundURL === "string" && monitor.backgroundURL.length > 0;
-            const hasImageBackground = hasURL && looksLikeImageURL(monitor.backgroundURL!);
+            const validatedBackground = validateBackgroundURL(monitor.backgroundURL);
+            const hasImageBackground = validatedBackground?.kind === "image";
             const textRevealVariant =
               textRevealVariants[
                 ((animationSetIndex * 7 + i * 3) % textRevealVariants.length +
@@ -176,14 +227,14 @@ export default function MonitorDisplay({
                 key={`${monitor.mainText}-${i}`}
                 className={`${isExiting ? "monitor-exit" : "monitor-enter"} relative flex h-[28vh] items-center justify-center overflow-hidden rounded-3xl border border-white/25 shadow-[0_26px_80px_rgba(0,0,0,0.55)] md:h-full ${hasImageBackground ? "bg-slate-900" : `bg-linear-to-br ${panelGradients[i]}`} ${selectedAnimationSet.panelClasses[i]}`}
                 style={{
-                  animationDelay: `${isExiting ? i * 40 : i * selectedAnimationSet.panelDelayStep}ms`,
+                  animationDelay: `${isExiting ? i * MONITOR_EXIT_STAGGER_MS : i * selectedAnimationSet.panelDelayStep}ms`,
                 }}
               >
                 {hasImageBackground ? (
                   <>
                     <div
                       className="pointer-events-none absolute inset-0 bg-cover bg-center"
-                      style={{ backgroundImage: `url('${encodeURI(monitor.backgroundURL!)}')` }}
+                      style={{ backgroundImage: toSafeCssUrl(validatedBackground.url) }}
                     />
                     <div className="pointer-events-none absolute inset-0 bg-black/35" />
                   </>
@@ -237,22 +288,22 @@ export default function MonitorDisplay({
                         className={`${textRevealVariant.barClassName} h-1 w-36 rounded-full bg-white/70`}
                       />
 
-                      {hasURL && !hasImageBackground ? (
+                      {validatedBackground?.kind === "embed" ? (
                         <div className="text-reveal-embed w-[92%] max-w-136 overflow-hidden rounded-xl border border-white/25 bg-black/40 shadow-[0_14px_36px_rgba(0,0,0,0.45)]">
                           <iframe
-                            src={monitor.backgroundURL!}
+                            src={validatedBackground.url}
                             title={`${monitor.mainText} embedded site`}
                             className="h-40 w-full bg-white md:h-48"
                             loading="lazy"
                             referrerPolicy="no-referrer"
-                            sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+                            sandbox="allow-scripts allow-forms"
                           />
 
                           <div className="flex items-center justify-end border-t border-white/10 bg-black/45 px-3 py-2">
                             <a
-                              href={monitor.backgroundURL!}
+                              href={validatedBackground.url}
                               target="_blank"
-                              rel="noreferrer"
+                              rel="noopener noreferrer"
                               className="text-[0.62rem] font-semibold uppercase tracking-[0.22em] text-cyan-100/90"
                             >
                               Open URL

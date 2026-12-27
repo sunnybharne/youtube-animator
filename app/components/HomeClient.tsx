@@ -2,7 +2,14 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ANIMATION_SEQUENCE_STORAGE_KEY } from "../lib/monitor";
+import {
+  advanceAnimationSequence,
+  normalizeLocalWallpaperPath,
+  readSessionStorage,
+  shouldIgnoreGlobalKeyEvent,
+  toSafeCssUrl,
+  writeSessionStorage,
+} from "../lib/monitor";
 import type { HomeContent } from "../lib/homeContent";
 
 const WALLPAPER_STORAGE_KEY = "home:selected-wallpapers:v1";
@@ -28,6 +35,8 @@ const wallpapers = [
   "/homewallpapers/ChatGPT Image Mar 31, 2025 at 12_04_11 AM.png",
   "/homewallpapers/ChatGPT Image Mar 31, 2025 at 01_32_04 PM.png",
 ] as const;
+
+const ALLOWED_WALLPAPERS = new Set<string>(wallpapers);
 
 function pickUniqueWallpapers(count: number) {
   const pool = [...wallpapers];
@@ -55,35 +64,33 @@ export default function HomeClient({ homeContent }: HomeClientProps) {
 
   useEffect(() => {
     let next: string[] | null = null;
+    const stored = readSessionStorage(WALLPAPER_STORAGE_KEY);
 
-    try {
-      const stored = window.sessionStorage.getItem(WALLPAPER_STORAGE_KEY);
-
-      if (stored) {
-        const parsed = JSON.parse(stored);
+    if (stored) {
+      try {
+        const parsed: unknown = JSON.parse(stored);
 
         if (
           Array.isArray(parsed) &&
-          parsed.length > 0 &&
-          parsed.every((item) => typeof item === "string")
+          parsed.length === 3 &&
+          parsed.every(
+            (item): item is string =>
+              typeof item === "string" &&
+              ALLOWED_WALLPAPERS.has(item) &&
+              normalizeLocalWallpaperPath(item) !== null,
+          ) &&
+          new Set(parsed).size === 3
         ) {
-          next = parsed.slice(0, 3);
+          next = parsed;
         }
+      } catch {
+        // Ignore malformed session storage data and pick fresh wallpapers.
       }
-    } catch {
-      // Ignore malformed session storage data and pick fresh wallpapers.
     }
 
     if (!next) {
       next = pickUniqueWallpapers(3);
-      try {
-        window.sessionStorage.setItem(
-          WALLPAPER_STORAGE_KEY,
-          JSON.stringify(next),
-        );
-      } catch {
-        // Ignore storage write failures (e.g., private mode restrictions).
-      }
+      writeSessionStorage(WALLPAPER_STORAGE_KEY, JSON.stringify(next));
     }
 
     // Bridges SSR baseline → client-only randomized/stored value. The setState
@@ -96,6 +103,10 @@ export default function HomeClient({ homeContent }: HomeClientProps) {
     router.prefetch("/scene");
 
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (shouldIgnoreGlobalKeyEvent(event)) {
+        return;
+      }
+
       const key = event.key.toLowerCase();
       const isAKey = key === "a" || event.code === "KeyA";
 
@@ -106,14 +117,7 @@ export default function HomeClient({ homeContent }: HomeClientProps) {
       event.preventDefault();
 
       // Advance animation sequence once per deliberate scene entry.
-      const rawValue = window.sessionStorage.getItem(ANIMATION_SEQUENCE_STORAGE_KEY);
-      const parsed = rawValue ? Number.parseInt(rawValue, 10) : -1;
-      const nextValue = Number.isFinite(parsed) ? parsed + 1 : 0;
-
-      window.sessionStorage.setItem(
-        ANIMATION_SEQUENCE_STORAGE_KEY,
-        String(nextValue),
-      );
+      advanceAnimationSequence();
 
       const revealMode = event.shiftKey ? "step" : "all";
 
@@ -130,21 +134,27 @@ export default function HomeClient({ homeContent }: HomeClientProps) {
   return (
     <div className="relative h-screen w-screen overflow-hidden bg-slate-950 text-white">
       <div className="absolute inset-0 grid grid-cols-3">
-        {selectedWallpapers.map((wallpaper, index) => (
-          <section
-            key={wallpaper}
-            className="relative h-full w-full overflow-hidden border-r border-white/15 last:border-r-0"
-          >
-            <div
-              className="home-wallpaper-enter absolute inset-0 bg-cover bg-center"
-              style={{
-                backgroundImage: `url('${encodeURI(wallpaper)}')`,
-                animationDelay: `${index * 80}ms`,
-              }}
-            />
-            <div className="absolute inset-0 bg-linear-to-t from-black/55 via-black/25 to-black/35" />
-          </section>
-        ))}
+        {selectedWallpapers.map((wallpaper, index) => {
+          const safeWallpaperPath = normalizeLocalWallpaperPath(wallpaper);
+
+          return (
+            <section
+              key={wallpaper}
+              className="relative h-full w-full overflow-hidden border-r border-white/15 last:border-r-0"
+            >
+              {safeWallpaperPath ? (
+                <div
+                  className="home-wallpaper-enter absolute inset-0 bg-cover bg-center"
+                  style={{
+                    backgroundImage: toSafeCssUrl(safeWallpaperPath),
+                    animationDelay: `${index * 80}ms`,
+                  }}
+                />
+              ) : null}
+              <div className="absolute inset-0 bg-linear-to-t from-black/55 via-black/25 to-black/35" />
+            </section>
+          );
+        })}
       </div>
 
       <div className="pointer-events-none absolute inset-0 bg-black/20" />
